@@ -212,6 +212,30 @@ async function cropImageByRatiosToBase64(srcUrl, crop) {
   }
 }
 
+function buildCroppedFilename() {
+  const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
+  return `witness/crop-${timestamp}.jpg`;
+}
+
+function downloadDataUrl(url, filename) {
+  return new Promise((resolve, reject) => {
+    chrome.downloads.download(
+      {
+        url,
+        filename,
+        saveAs: true,
+      },
+      (downloadId) => {
+        if (chrome.runtime.lastError) {
+          reject(new Error(chrome.runtime.lastError.message));
+          return;
+        }
+        resolve(downloadId);
+      }
+    );
+  });
+}
+
 async function runPhotoSearchWithImageBase64(tabId, imageBase64, imageSrcForPopup) {
   let apiKey = await getApiKeyFromStorage();
   if (!apiKey) {
@@ -318,26 +342,18 @@ function buildPhotoSearchPopupHtml(imageSrc, responseJson) {
 
     list.forEach((item, index) => {
       const obj = item || {};
-      const fullName = escapeHtml(obj.fullName || obj.fullNameEn || obj.name || obj.personName || "Unknown");
+      const fullNameEn = escapeHtml(obj.fullNameEn || obj.fullNameEN || obj.fullName || obj.name || obj.personName || "Unknown");
       const score = escapeHtml(obj.similarityScore || obj.score || obj.vectorScore || obj.faceScore || obj.hashDistance || "-");
       const witnessPeopleLink = buildWitnessPeopleLink(obj);
       const link = String(witnessPeopleLink || obj.link || obj.url || "").trim();
       const thumbnail = String(obj.thumbnail || obj.image || obj.photo || "").trim();
-      const hashDistance = obj.hashDistance !== undefined && obj.hashDistance !== null ? escapeHtml(obj.hashDistance) : "";
-      const matchPath = String(obj.matchPath || "").trim();
 
       html += `<div style="margin:10px 0; display:flex; gap:12px;">`;
       if (thumbnail) {
         html += `<div style="flex-shrink:0;"><img src="${escapeHtml(thumbnail)}" alt="Result" style="width:80px; height:80px; object-fit:cover; border:1px solid #ddd; border-radius:4px;" /></div>`;
       }
 
-      html += `<div style="flex:1;"><div style="font-weight:700;">${index + 1}. ${fullName}</div><div>Score: ${score}</div>`;
-      if (hashDistance) {
-        html += `<div>Hash distance: ${hashDistance}</div>`;
-      }
-      if (matchPath) {
-        html += `<div>Match path: ${escapeHtml(matchPath)}</div>`;
-      }
+      html += `<div style="flex:1;"><div style="font-weight:700;">${index + 1}. ${fullNameEn}</div><div>Score: ${score}</div>`;
       if (link) {
         html += `<div><a href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer">link</a></div>`;
       }
@@ -660,7 +676,8 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
 });
 
 chrome.runtime.onMessage.addListener((message, sender) => {
-  if (!message || message.action !== "photo-crop-selection") {
+  const action = message && message.action;
+  if (!message || (action !== "photo-crop-selection" && action !== "photo-crop-save")) {
     return;
   }
 
@@ -673,14 +690,21 @@ chrome.runtime.onMessage.addListener((message, sender) => {
     try {
       const srcUrl = String(message.srcUrl || "").trim();
       if (!srcUrl) {
-        throw new Error("No image source was provided for crop search.");
+        throw new Error("No image source was provided for crop action.");
       }
 
       const imageBase64 = await cropImageByRatiosToBase64(srcUrl, message.crop);
-      const previewUrl = `data:image/jpeg;base64,${imageBase64}`;
-      await runPhotoSearchWithImageBase64(tabId, imageBase64, previewUrl);
+      if (action === "photo-crop-selection") {
+        const previewUrl = `data:image/jpeg;base64,${imageBase64}`;
+        await runPhotoSearchWithImageBase64(tabId, imageBase64, previewUrl);
+      } else {
+        const dataUrl = `data:image/jpeg;base64,${imageBase64}`;
+        const filename = buildCroppedFilename();
+        await downloadDataUrl(dataUrl, filename);
+      }
     } catch (e) {
-      await showAlert(tabId, `Error in cropped photo search:\n${String(e.message || e)}`);
+      const label = action === "photo-crop-save" ? "save" : "search";
+      await showAlert(tabId, `Error in cropped photo ${label}:\n${String(e.message || e)}`);
     }
   })();
 

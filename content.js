@@ -120,6 +120,16 @@
 		confirmBtn.style.font = "13px sans-serif";
 		confirmBtn.style.cursor = "pointer";
 
+		const saveBtn = document.createElement("button");
+		saveBtn.textContent = "Save";
+		saveBtn.style.padding = "8px 10px";
+		saveBtn.style.border = "0";
+		saveBtn.style.borderRadius = "6px";
+		saveBtn.style.background = "#1565c0";
+		saveBtn.style.color = "#fff";
+		saveBtn.style.font = "13px sans-serif";
+		saveBtn.style.cursor = "pointer";
+
 		const cancelBtn = document.createElement("button");
 		cancelBtn.textContent = "Cancel";
 		cancelBtn.style.padding = "8px 10px";
@@ -131,6 +141,7 @@
 		cancelBtn.style.cursor = "pointer";
 
 		controls.appendChild(confirmBtn);
+		controls.appendChild(saveBtn);
 		controls.appendChild(cancelBtn);
 
 		const enterTip = document.createElement("div");
@@ -274,6 +285,21 @@
 			});
 		}
 
+		function saveSelection() {
+			const crop = getSelectionRatios();
+			if (!crop) {
+				alert("Select an area first.");
+				return;
+			}
+
+			cleanup();
+			chrome.runtime.sendMessage({
+				action: "photo-crop-save",
+				srcUrl,
+				crop,
+			});
+		}
+
 		function onPointerDown(event) {
 			if (isUiTarget(event.target)) {
 				return;
@@ -328,6 +354,7 @@
 			overlay.removeEventListener("mouseup", onPointerUp, true);
 			document.removeEventListener("keydown", onKeyDown, true);
 			confirmBtn.removeEventListener("click", onConfirmClick, true);
+			saveBtn.removeEventListener("click", onSaveClick, true);
 			cancelBtn.removeEventListener("click", onCancelClick, true);
 
 			if (overlay.parentNode) {
@@ -351,11 +378,18 @@
 			cleanup();
 		}
 
+		function onSaveClick(event) {
+			event.preventDefault();
+			event.stopPropagation();
+			saveSelection();
+		}
+
 		overlay.addEventListener("mousedown", onPointerDown, true);
 		overlay.addEventListener("mousemove", onPointerMove, true);
 		overlay.addEventListener("mouseup", onPointerUp, true);
 		document.addEventListener("keydown", onKeyDown, true);
 		confirmBtn.addEventListener("click", onConfirmClick, true);
+		saveBtn.addEventListener("click", onSaveClick, true);
 		cancelBtn.addEventListener("click", onCancelClick, true);
 
 		cleanupActiveOverlay = cleanup;
