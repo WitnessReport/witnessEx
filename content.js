@@ -86,7 +86,7 @@
 		selection.style.display = "none";
 
 		const hint = document.createElement("div");
-		hint.textContent = "1) Drag on the image to select an area. 2) Press Enter to run search. (Esc cancels)";
+		hint.textContent = "1) Drag on the image to select an area. 2) Click Search (or press Enter). (Esc cancels)";
 		hint.style.position = "fixed";
 		hint.style.left = "16px";
 		hint.style.top = "16px";
@@ -103,9 +103,10 @@
 		controls.style.top = "16px";
 		controls.style.display = "flex";
 		controls.style.gap = "8px";
+		controls.style.display = "none";
 
 		const confirmBtn = document.createElement("button");
-		confirmBtn.textContent = "Search selection (Enter)";
+		confirmBtn.textContent = "Search";
 		confirmBtn.style.padding = "8px 10px";
 		confirmBtn.style.border = "0";
 		confirmBtn.style.borderRadius = "6px";
@@ -128,7 +129,7 @@
 		controls.appendChild(cancelBtn);
 
 		const enterTip = document.createElement("div");
-		enterTip.textContent = "After selecting area: press Enter";
+		enterTip.textContent = "After selecting area: click Search or press Enter";
 		enterTip.style.position = "fixed";
 		enterTip.style.left = "16px";
 		enterTip.style.bottom = "16px";
@@ -182,6 +183,12 @@
 			selection.style.width = `${width}px`;
 			selection.style.height = `${height}px`;
 			hasSelection = width >= 6 && height >= 6;
+
+			if (hasSelection) {
+				controls.style.display = "flex";
+			} else {
+				controls.style.display = "none";
+			}
 		}
 
 		function getSelectionRatios() {
