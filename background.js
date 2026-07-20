@@ -10,6 +10,12 @@ chrome.runtime.onInstalled.addListener(() => {
     title: "Photo Search in Witness Report",
     contexts: ["image"],
   });
+
+  chrome.contextMenus.create({
+    id: "check-photo-crop",
+    title: "Photo Search in Witness Report (Select Area)",
+    contexts: ["image"],
+  });
 });
 
 function normalizePersian(text) {
@@ -135,6 +141,148 @@ async function fetchImageAsBase64(srcUrl) {
 
   const buffer = await imageRes.arrayBuffer();
   return arrayBufferToBase64(buffer);
+}
+
+function clamp(value, min, max) {
+  return Math.max(min, Math.min(max, value));
+}
+
+function normalizeCropRatios(crop) {
+  const x = Number(crop && crop.x);
+  const y = Number(crop && crop.y);
+  const w = Number(crop && crop.w);
+  const h = Number(crop && crop.h);
+
+  if (![x, y, w, h].every(Number.isFinite)) {
+    throw new Error("Invalid crop selection values.");
+  }
+
+  const nx = clamp(x, 0, 1);
+  const ny = clamp(y, 0, 1);
+  const nw = clamp(w, 0, 1 - nx);
+  const nh = clamp(h, 0, 1 - ny);
+
+  if (nw <= 0 || nh <= 0) {
+    throw new Error("Selected area is empty.");
+  }
+
+  return { x: nx, y: ny, w: nw, h: nh };
+}
+
+async function cropImageByRatiosToBase64(srcUrl, crop) {
+  const ratios = normalizeCropRatios(crop);
+
+  const imageRes = await fetch(srcUrl);
+  if (!imageRes.ok) {
+    throw new Error(`Failed to fetch image for cropping (HTTP ${imageRes.status})`);
+  }
+
+  const imageBlob = await imageRes.blob();
+  const bitmap = await createImageBitmap(imageBlob);
+
+  try {
+    const width = bitmap.width;
+    const height = bitmap.height;
+
+    const sx = clamp(Math.floor(ratios.x * width), 0, Math.max(0, width - 1));
+    const sy = clamp(Math.floor(ratios.y * height), 0, Math.max(0, height - 1));
+    const sw = Math.max(1, Math.floor(ratios.w * width));
+    const sh = Math.max(1, Math.floor(ratios.h * height));
+    const maxSw = width - sx;
+    const maxSh = height - sy;
+    const finalSw = Math.max(1, Math.min(sw, maxSw));
+    const finalSh = Math.max(1, Math.min(sh, maxSh));
+
+    const canvas = new OffscreenCanvas(finalSw, finalSh);
+    const ctx = canvas.getContext("2d");
+    if (!ctx) {
+      throw new Error("Failed to initialize image canvas.");
+    }
+
+    ctx.drawImage(bitmap, sx, sy, finalSw, finalSh, 0, 0, finalSw, finalSh);
+    const outBlob = await canvas.convertToBlob({ type: "image/jpeg", quality: 0.92 });
+    const outBuffer = await outBlob.arrayBuffer();
+    return arrayBufferToBase64(outBuffer);
+  } finally {
+    if (bitmap && typeof bitmap.close === "function") {
+      bitmap.close();
+    }
+  }
+}
+
+async function runPhotoSearchWithImageBase64(tabId, imageBase64, imageSrcForPopup) {
+  let apiKey = await getApiKeyFromStorage();
+  if (!apiKey) {
+    apiKey = await promptForApiKey(tabId);
+    if (!apiKey) {
+      await showAlert(tabId, "API key is required.");
+      return;
+    }
+    await setApiKeyToStorage(apiKey);
+  }
+
+  const payload = {
+    imageBase64,
+    maxResults: 10,
+  };
+
+  let res = await fetch("https://witness.report/api/photoSearch.php", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-API-Key": apiKey,
+    },
+    body: JSON.stringify(payload),
+  });
+
+  let raw = await res.text();
+  let parsed;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw new Error(`Response not JSON. HTTP ${res.status}\n${raw.slice(0, 500)}`);
+  }
+
+  // Auto-retry once if API key is invalid
+  if (parsed && parsed.error && String(parsed.error).toLowerCase().includes("invalid api key")) {
+    await setApiKeyToStorage("");
+    await showAlert(tabId, "Invalid API key. Please enter a new one.");
+
+    const newApiKey = await promptForApiKey(tabId);
+    if (!newApiKey) {
+      await showAlert(tabId, "API key is required.");
+      return;
+    }
+
+    await setApiKeyToStorage(newApiKey);
+
+    res = await fetch("https://witness.report/api/photoSearch.php", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-API-Key": newApiKey,
+      },
+      body: JSON.stringify(payload),
+    });
+
+    raw = await res.text();
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      throw new Error(`Response not JSON. HTTP ${res.status}\n${raw.slice(0, 500)}`);
+    }
+  }
+
+  if (!res.ok && (!parsed || !parsed.error)) {
+    throw new Error(`HTTP ${res.status}\n${raw.slice(0, 500)}`);
+  }
+
+  if (parsed && parsed.error) {
+    throw new Error(`Server error: ${String(parsed.error)}`);
+  }
+
+  const popupHtml = buildPhotoSearchPopupHtml(imageSrcForPopup || "", parsed);
+  await showPopup(tabId, popupHtml);
 }
 
 function buildPhotoSearchPopupHtml(imageSrc, responseJson) {
@@ -271,6 +419,30 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
   const tabId = tab && tab.id;
   if (!tabId) return;
 
+  if (info.menuItemId === "check-photo-crop") {
+    const srcUrl = String(info.srcUrl || "").trim();
+    if (!srcUrl) {
+      await showAlert(tabId, "No image URL found.");
+      return;
+    }
+
+    try {
+      await chrome.scripting.executeScript({
+        target: { tabId },
+        files: ["content.js"],
+      });
+
+      await chrome.tabs.sendMessage(tabId, {
+        action: "start-photo-crop",
+        srcUrl,
+      });
+    } catch (e) {
+      await showAlert(tabId, `Unable to start crop mode:\n${String(e.message || e)}`);
+    }
+
+    return;
+  }
+
   if (info.menuItemId === "check-photo") {
     const srcUrl = String(info.srcUrl || "").trim();
     if (!srcUrl) {
@@ -279,85 +451,13 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
     }
 
     try {
-      let apiKey = await getApiKeyFromStorage();
-      if (!apiKey) {
-        apiKey = await promptForApiKey(tabId);
-        if (!apiKey) {
-          await showAlert(tabId, "API key is required.");
-          return;
-        }
-        await setApiKeyToStorage(apiKey);
-      }
-
       let imageBase64;
       if (srcUrl.startsWith("data:")) {
         imageBase64 = stripDataUrlPrefix(srcUrl);
       } else {
         imageBase64 = await fetchImageAsBase64(srcUrl);
       }
-
-      const payload = {
-        imageBase64,
-        maxResults: 10,
-      };
-
-      let res = await fetch("https://witness.report/api/photoSearch.php", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-API-Key": apiKey,
-        },
-        body: JSON.stringify(payload),
-      });
-
-      let raw = await res.text();
-      let parsed;
-      try {
-        parsed = JSON.parse(raw);
-      } catch {
-        throw new Error(`Response not JSON. HTTP ${res.status}\n${raw.slice(0, 500)}`);
-      }
-
-      // Auto-retry once if API key is invalid
-      if (parsed && parsed.error && String(parsed.error).toLowerCase().includes("invalid api key")) {
-        await setApiKeyToStorage("");
-        await showAlert(tabId, "Invalid API key. Please enter a new one.");
-
-        const newApiKey = await promptForApiKey(tabId);
-        if (!newApiKey) {
-          await showAlert(tabId, "API key is required.");
-          return;
-        }
-
-        await setApiKeyToStorage(newApiKey);
-
-        res = await fetch("https://witness.report/api/photoSearch.php", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "X-API-Key": newApiKey,
-          },
-          body: JSON.stringify(payload),
-        });
-
-        raw = await res.text();
-        try {
-          parsed = JSON.parse(raw);
-        } catch {
-          throw new Error(`Response not JSON. HTTP ${res.status}\n${raw.slice(0, 500)}`);
-        }
-      }
-
-      if (!res.ok && (!parsed || !parsed.error)) {
-        throw new Error(`HTTP ${res.status}\n${raw.slice(0, 500)}`);
-      }
-
-      if (parsed && parsed.error) {
-        throw new Error(`Server error: ${String(parsed.error)}`);
-      }
-
-      const popupHtml = buildPhotoSearchPopupHtml(srcUrl, parsed);
-      await showPopup(tabId, popupHtml);
+      await runPhotoSearchWithImageBase64(tabId, imageBase64, srcUrl);
     } catch (e) {
       await showAlert(tabId, `Error in photo search:\n${String(e.message || e)}`);
     }
@@ -555,4 +655,32 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
   } catch (e) {
     await showAlert(tabId, `Error checking name:\n${String(e.message || e)}`);
   }
+});
+
+chrome.runtime.onMessage.addListener((message, sender) => {
+  if (!message || message.action !== "photo-crop-selection") {
+    return;
+  }
+
+  const tabId = sender && sender.tab && sender.tab.id;
+  if (!tabId) {
+    return;
+  }
+
+  (async () => {
+    try {
+      const srcUrl = String(message.srcUrl || "").trim();
+      if (!srcUrl) {
+        throw new Error("No image source was provided for crop search.");
+      }
+
+      const imageBase64 = await cropImageByRatiosToBase64(srcUrl, message.crop);
+      const previewUrl = `data:image/jpeg;base64,${imageBase64}`;
+      await runPhotoSearchWithImageBase64(tabId, imageBase64, previewUrl);
+    } catch (e) {
+      await showAlert(tabId, `Error in cropped photo search:\n${String(e.message || e)}`);
+    }
+  })();
+
+  return true;
 });

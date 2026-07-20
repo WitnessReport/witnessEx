@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Witness Report Search",
   "version": "1.5.0",
-  "description": "Select a name and check it in Witness Report",
+  "description": "Select a name or a photo and check it in Witness Report",
   "permissions": ["contextMenus", "activeTab", "scripting", "storage","windows"],
   "host_permissions": ["https://witness.report/*", "<all_urls>"],
   "background": {
