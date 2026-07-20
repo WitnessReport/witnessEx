@@ -80,6 +80,25 @@ function stripDataUrlPrefix(base64OrDataUrl) {
   return raw.slice(commaIndex + 1).trim();
 }
 
+function extractPhotoSearchItems(responseJson) {
+  if (Array.isArray(responseJson)) {
+    return responseJson;
+  }
+
+  if (!responseJson || typeof responseJson !== "object") {
+    return [];
+  }
+
+  const candidateKeys = ["items", "matches", "results", "data", "result"];
+  for (const key of candidateKeys) {
+    if (Array.isArray(responseJson[key])) {
+      return responseJson[key];
+    }
+  }
+
+  return [];
+}
+
 async function fetchImageAsBase64(srcUrl) {
   const imageRes = await fetch(srcUrl);
   if (!imageRes.ok) {
@@ -91,10 +110,8 @@ async function fetchImageAsBase64(srcUrl) {
 }
 
 function buildPhotoSearchPopupHtml(imageSrc, responseJson) {
-  const pretty = escapeHtml(JSON.stringify(responseJson, null, 2));
-  const list =
-    (responseJson && (responseJson.matches || responseJson.results || responseJson.data)) || [];
-  const isList = Array.isArray(list) && list.length > 0;
+  const list = extractPhotoSearchItems(responseJson);
+  const isList = list.length > 0;
 
   let html = `
     <html>
@@ -104,38 +121,56 @@ function buildPhotoSearchPopupHtml(imageSrc, responseJson) {
       </head>
       <body style="font-family:sans-serif; padding:14px; line-height:1.45;">
         <h2 style="margin:0 0 10px 0;">Witness Photo Search</h2>
-        <div style="margin-bottom:12px; color:#444;">Image source:</div>
-        <div style="margin-bottom:14px; word-break:break-all; font-size:12px; color:#444;">${escapeHtml(imageSrc)}</div>
+        <div style="margin-bottom:6px; color:#444;">Searched image:</div>
+        <div style="margin-bottom:8px;">
+          <img src="${escapeHtml(imageSrc)}" alt="Searched image" style="max-width:100%; max-height:220px; object-fit:contain; border:1px solid #ddd; border-radius:4px; background:#fafafa;" />
+        </div>
+        <div style="margin-bottom:14px; word-break:break-all; font-size:12px; color:#666;">${escapeHtml(imageSrc)}</div>
   `;
 
   if (isList) {
-    html += `<div style="font-size:16px; font-weight:700; margin-bottom:8px;">Found ${list.length} result${list.length > 1 ? "s" : ""}</div><hr />`;
+    html += `
+      <div style="margin-bottom:10px;">
+        <div style="font-size:16px; font-weight:700;">✅ FOUND ${list.length} MATCH${list.length > 1 ? "ES" : ""}</div>
+      </div>
+      <hr />
+    `;
 
     list.forEach((item, index) => {
       const obj = item || {};
-      const fullName = escapeHtml(obj.fullName || obj.name || obj.personName || "Unknown");
-      const score = escapeHtml(obj.score || obj.vectorScore || obj.faceScore || "-");
+      const fullName = escapeHtml(obj.fullName || obj.fullNameEn || obj.name || obj.personName || "Unknown");
+      const score = escapeHtml(obj.similarityScore || obj.score || obj.vectorScore || obj.faceScore || obj.hashDistance || "-");
       const link = String(obj.link || obj.url || "").trim();
       const thumbnail = String(obj.thumbnail || obj.image || obj.photo || "").trim();
+      const hashDistance = obj.hashDistance !== undefined && obj.hashDistance !== null ? escapeHtml(obj.hashDistance) : "";
+      const matchPath = String(obj.matchPath || "").trim();
 
-      html += `<div style="display:flex; gap:12px; margin:10px 0;">`;
+      html += `<div style="margin:10px 0; display:flex; gap:12px;">`;
       if (thumbnail) {
         html += `<div style="flex-shrink:0;"><img src="${escapeHtml(thumbnail)}" alt="Result" style="width:80px; height:80px; object-fit:cover; border:1px solid #ddd; border-radius:4px;" /></div>`;
       }
 
       html += `<div style="flex:1;"><div style="font-weight:700;">${index + 1}. ${fullName}</div><div>Score: ${score}</div>`;
+      if (hashDistance) {
+        html += `<div>Hash distance: ${hashDistance}</div>`;
+      }
+      if (matchPath) {
+        html += `<div>Match path: ${escapeHtml(matchPath)}</div>`;
+      }
       if (link) {
-        html += `<div><a href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer">Open result</a></div>`;
+        html += `<div><a href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer">link</a></div>`;
       }
       html += `</div></div><hr />`;
     });
   } else {
-    html += `<div style="margin:0 0 10px 0;">No direct result list found in response. Raw response shown below.</div><hr />`;
+    html += `
+      <div style="font-size:16px; font-weight:700;">❌ NOT FOUND</div>
+      <div style="margin-top:6px; color:#444;">No photo matches were returned.</div>
+      <hr />
+    `;
   }
 
   html += `
-        <h3 style="margin:12px 0 8px 0;">Raw API Response</h3>
-        <pre style="white-space:pre-wrap; word-break:break-word; background:#f7f7f7; padding:10px; border:1px solid #ddd; border-radius:4px;">${pretty}</pre>
       </body>
     </html>
   `;
