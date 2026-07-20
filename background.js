@@ -112,6 +112,8 @@ async function fetchImageAsBase64(srcUrl) {
 function buildPhotoSearchPopupHtml(imageSrc, responseJson) {
   const list = extractPhotoSearchItems(responseJson);
   const isList = list.length > 0;
+  const isDataImage = String(imageSrc || "").startsWith("data:");
+  const sourceLabel = isDataImage ? "Embedded image (data URL hidden)" : String(imageSrc || "");
 
   let html = `
     <html>
@@ -125,7 +127,7 @@ function buildPhotoSearchPopupHtml(imageSrc, responseJson) {
         <div style="margin-bottom:8px;">
           <img src="${escapeHtml(imageSrc)}" alt="Searched image" style="max-width:100%; max-height:220px; object-fit:contain; border:1px solid #ddd; border-radius:4px; background:#fafafa;" />
         </div>
-        <div style="margin-bottom:14px; word-break:break-all; font-size:12px; color:#666;">${escapeHtml(imageSrc)}</div>
+        <div style="margin-bottom:14px; word-break:break-all; font-size:12px; color:#666;">${escapeHtml(sourceLabel)}</div>
   `;
 
   if (isList) {
