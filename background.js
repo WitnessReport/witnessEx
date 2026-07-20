@@ -99,6 +99,34 @@ function extractPhotoSearchItems(responseJson) {
   return [];
 }
 
+function slugifyNameForPeoplePath(name) {
+  const source = String(name || "").trim();
+  if (!source) return "unknown";
+
+  return source
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "") || "unknown";
+}
+
+function buildWitnessPeopleLink(item) {
+  const obj = item || {};
+  const uuid = String(obj.uuid || obj.personUuid || obj.personUUID || obj.id || "").trim();
+  if (!uuid) return "";
+
+  const nameForSlug =
+    obj.fullNameEn ||
+    obj.fullName ||
+    obj.name ||
+    obj.personName ||
+    "unknown";
+
+  const slug = slugifyNameForPeoplePath(nameForSlug);
+  return `https://witness.report/people/${encodeURIComponent(uuid)}/${encodeURIComponent(slug)}`;
+}
+
 async function fetchImageAsBase64(srcUrl) {
   const imageRes = await fetch(srcUrl);
   if (!imageRes.ok) {
@@ -142,7 +170,8 @@ function buildPhotoSearchPopupHtml(imageSrc, responseJson) {
       const obj = item || {};
       const fullName = escapeHtml(obj.fullName || obj.fullNameEn || obj.name || obj.personName || "Unknown");
       const score = escapeHtml(obj.similarityScore || obj.score || obj.vectorScore || obj.faceScore || obj.hashDistance || "-");
-      const link = String(obj.link || obj.url || "").trim();
+      const witnessPeopleLink = buildWitnessPeopleLink(obj);
+      const link = String(witnessPeopleLink || obj.link || obj.url || "").trim();
       const thumbnail = String(obj.thumbnail || obj.image || obj.photo || "").trim();
       const hashDistance = obj.hashDistance !== undefined && obj.hashDistance !== null ? escapeHtml(obj.hashDistance) : "";
       const matchPath = String(obj.matchPath || "").trim();
