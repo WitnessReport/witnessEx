@@ -86,7 +86,7 @@
 		selection.style.display = "none";
 
 		const hint = document.createElement("div");
-		hint.textContent = "Drag inside the image to select area, then press Enter to search or Esc to cancel.";
+		hint.textContent = "1) Drag on the image to select an area. 2) Press Enter to run search. (Esc cancels)";
 		hint.style.position = "fixed";
 		hint.style.left = "16px";
 		hint.style.top = "16px";
@@ -105,7 +105,7 @@
 		controls.style.gap = "8px";
 
 		const confirmBtn = document.createElement("button");
-		confirmBtn.textContent = "Search selection";
+		confirmBtn.textContent = "Search selection (Enter)";
 		confirmBtn.style.padding = "8px 10px";
 		confirmBtn.style.border = "0";
 		confirmBtn.style.borderRadius = "6px";
@@ -127,10 +127,22 @@
 		controls.appendChild(confirmBtn);
 		controls.appendChild(cancelBtn);
 
+		const enterTip = document.createElement("div");
+		enterTip.textContent = "After selecting area: press Enter";
+		enterTip.style.position = "fixed";
+		enterTip.style.left = "16px";
+		enterTip.style.bottom = "16px";
+		enterTip.style.padding = "8px 10px";
+		enterTip.style.background = "rgba(46, 125, 50, 0.9)";
+		enterTip.style.color = "#fff";
+		enterTip.style.borderRadius = "6px";
+		enterTip.style.font = "13px sans-serif";
+
 		overlay.appendChild(targetOutline);
 		overlay.appendChild(selection);
 		overlay.appendChild(hint);
 		overlay.appendChild(controls);
+		overlay.appendChild(enterTip);
 		document.documentElement.appendChild(overlay);
 
 		let dragStart = null;
