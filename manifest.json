@@ -4,7 +4,7 @@
   "version": "1.0.0",
   "description": "Select a name and check it in Witness Report",
   "permissions": ["contextMenus", "activeTab", "scripting", "storage","windows"],
-  "host_permissions": ["https://witness.report/*"],
+  "host_permissions": ["https://witness.report/*", "<all_urls>"],
   "background": {
     "service_worker": "background.js"
   },

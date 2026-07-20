@@ -4,6 +4,12 @@ chrome.runtime.onInstalled.addListener(() => {
     title: "Find in Witness Report",
     contexts: ["selection"],
   });
+
+  chrome.contextMenus.create({
+    id: "check-photo",
+    title: "Photo Search in Witness Report",
+    contexts: ["image"],
+  });
 });
 
 function normalizePersian(text) {
@@ -49,6 +55,92 @@ function escapeHtml(str) {
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#039;");
+}
+
+function arrayBufferToBase64(buffer) {
+  const bytes = new Uint8Array(buffer);
+  const chunkSize = 0x8000;
+  let binary = "";
+
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    const chunk = bytes.subarray(i, i + chunkSize);
+    binary += String.fromCharCode(...chunk);
+  }
+
+  return btoa(binary);
+}
+
+function stripDataUrlPrefix(base64OrDataUrl) {
+  const raw = String(base64OrDataUrl || "").trim();
+  if (!raw) return "";
+  if (!raw.startsWith("data:")) return raw;
+
+  const commaIndex = raw.indexOf(",");
+  if (commaIndex < 0) return "";
+  return raw.slice(commaIndex + 1).trim();
+}
+
+async function fetchImageAsBase64(srcUrl) {
+  const imageRes = await fetch(srcUrl);
+  if (!imageRes.ok) {
+    throw new Error(`Failed to fetch image (HTTP ${imageRes.status})`);
+  }
+
+  const buffer = await imageRes.arrayBuffer();
+  return arrayBufferToBase64(buffer);
+}
+
+function buildPhotoSearchPopupHtml(imageSrc, responseJson) {
+  const pretty = escapeHtml(JSON.stringify(responseJson, null, 2));
+  const list =
+    (responseJson && (responseJson.matches || responseJson.results || responseJson.data)) || [];
+  const isList = Array.isArray(list) && list.length > 0;
+
+  let html = `
+    <html>
+      <head>
+        <meta charset="utf-8" />
+        <title>Witness Photo Search</title>
+      </head>
+      <body style="font-family:sans-serif; padding:14px; line-height:1.45;">
+        <h2 style="margin:0 0 10px 0;">Witness Photo Search</h2>
+        <div style="margin-bottom:12px; color:#444;">Image source:</div>
+        <div style="margin-bottom:14px; word-break:break-all; font-size:12px; color:#444;">${escapeHtml(imageSrc)}</div>
+  `;
+
+  if (isList) {
+    html += `<div style="font-size:16px; font-weight:700; margin-bottom:8px;">Found ${list.length} result${list.length > 1 ? "s" : ""}</div><hr />`;
+
+    list.forEach((item, index) => {
+      const obj = item || {};
+      const fullName = escapeHtml(obj.fullName || obj.name || obj.personName || "Unknown");
+      const score = escapeHtml(obj.score || obj.vectorScore || obj.faceScore || "-");
+      const link = String(obj.link || obj.url || "").trim();
+      const thumbnail = String(obj.thumbnail || obj.image || obj.photo || "").trim();
+
+      html += `<div style="display:flex; gap:12px; margin:10px 0;">`;
+      if (thumbnail) {
+        html += `<div style="flex-shrink:0;"><img src="${escapeHtml(thumbnail)}" alt="Result" style="width:80px; height:80px; object-fit:cover; border:1px solid #ddd; border-radius:4px;" /></div>`;
+      }
+
+      html += `<div style="flex:1;"><div style="font-weight:700;">${index + 1}. ${fullName}</div><div>Score: ${score}</div>`;
+      if (link) {
+        html += `<div><a href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer">Open result</a></div>`;
+      }
+      html += `</div></div><hr />`;
+    });
+  } else {
+    html += `<div style="margin:0 0 10px 0;">No direct result list found in response. Raw response shown below.</div><hr />`;
+  }
+
+  html += `
+        <h3 style="margin:12px 0 8px 0;">Raw API Response</h3>
+        <pre style="white-space:pre-wrap; word-break:break-word; background:#f7f7f7; padding:10px; border:1px solid #ddd; border-radius:4px;">${pretty}</pre>
+      </body>
+    </html>
+  `;
+
+  return html;
 }
 
 function getApiKeyFromStorage() {
@@ -110,10 +202,104 @@ async function showPopup(tabId, pageHtml) {
 }
 
 chrome.contextMenus.onClicked.addListener(async (info, tab) => {
-  if (info.menuItemId !== "check-name") return;
-
   const tabId = tab && tab.id;
   if (!tabId) return;
+
+  if (info.menuItemId === "check-photo") {
+    const srcUrl = String(info.srcUrl || "").trim();
+    if (!srcUrl) {
+      await showAlert(tabId, "No image URL found.");
+      return;
+    }
+
+    try {
+      let apiKey = await getApiKeyFromStorage();
+      if (!apiKey) {
+        apiKey = await promptForApiKey(tabId);
+        if (!apiKey) {
+          await showAlert(tabId, "API key is required.");
+          return;
+        }
+        await setApiKeyToStorage(apiKey);
+      }
+
+      let imageBase64;
+      if (srcUrl.startsWith("data:")) {
+        imageBase64 = stripDataUrlPrefix(srcUrl);
+      } else {
+        imageBase64 = await fetchImageAsBase64(srcUrl);
+      }
+
+      const payload = {
+        imageBase64,
+        maxResults: 10,
+      };
+
+      let res = await fetch("https://witness.report/api/photoSearch.php", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-API-Key": apiKey,
+        },
+        body: JSON.stringify(payload),
+      });
+
+      let raw = await res.text();
+      let parsed;
+      try {
+        parsed = JSON.parse(raw);
+      } catch {
+        throw new Error(`Response not JSON. HTTP ${res.status}\n${raw.slice(0, 500)}`);
+      }
+
+      // Auto-retry once if API key is invalid
+      if (parsed && parsed.error && String(parsed.error).toLowerCase().includes("invalid api key")) {
+        await setApiKeyToStorage("");
+        await showAlert(tabId, "Invalid API key. Please enter a new one.");
+
+        const newApiKey = await promptForApiKey(tabId);
+        if (!newApiKey) {
+          await showAlert(tabId, "API key is required.");
+          return;
+        }
+
+        await setApiKeyToStorage(newApiKey);
+
+        res = await fetch("https://witness.report/api/photoSearch.php", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-API-Key": newApiKey,
+          },
+          body: JSON.stringify(payload),
+        });
+
+        raw = await res.text();
+        try {
+          parsed = JSON.parse(raw);
+        } catch {
+          throw new Error(`Response not JSON. HTTP ${res.status}\n${raw.slice(0, 500)}`);
+        }
+      }
+
+      if (!res.ok && (!parsed || !parsed.error)) {
+        throw new Error(`HTTP ${res.status}\n${raw.slice(0, 500)}`);
+      }
+
+      if (parsed && parsed.error) {
+        throw new Error(`Server error: ${String(parsed.error)}`);
+      }
+
+      const popupHtml = buildPhotoSearchPopupHtml(srcUrl, parsed);
+      await showPopup(tabId, popupHtml);
+    } catch (e) {
+      await showAlert(tabId, `Error in photo search:\n${String(e.message || e)}`);
+    }
+
+    return;
+  }
+
+  if (info.menuItemId !== "check-name") return;
 
   const name = normalizePersian((info.selectionText || "").trim());
   if (!name) return;
