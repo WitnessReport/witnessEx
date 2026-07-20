@@ -342,7 +342,10 @@ function buildPhotoSearchPopupHtml(imageSrc, responseJson) {
 
     list.forEach((item, index) => {
       const obj = item || {};
-      const fullNameEn = escapeHtml(obj.fullNameEn || obj.fullNameEN || obj.fullName || obj.name || obj.personName || "Unknown");
+      const persianNameRaw = obj.fullName || obj.nameFa || obj.fullNameFa || obj.personNameFa || "";
+      const englishNameRaw = obj.fullNameEn || obj.fullNameEN || obj.nameEn || obj.personNameEn || obj.name || obj.personName || "";
+      const persianName = escapeHtml(persianNameRaw || "Unknown");
+      const englishName = escapeHtml(englishNameRaw || "Unknown");
       const score = escapeHtml(obj.similarityScore || obj.score || obj.vectorScore || obj.faceScore || obj.hashDistance || "-");
       const witnessPeopleLink = buildWitnessPeopleLink(obj);
       const link = String(witnessPeopleLink || obj.link || obj.url || "").trim();
@@ -353,7 +356,7 @@ function buildPhotoSearchPopupHtml(imageSrc, responseJson) {
         html += `<div style="flex-shrink:0;"><img src="${escapeHtml(thumbnail)}" alt="Result" style="width:80px; height:80px; object-fit:cover; border:1px solid #ddd; border-radius:4px;" /></div>`;
       }
 
-      html += `<div style="flex:1;"><div style="font-weight:700;">${index + 1}. ${fullNameEn}</div><div>Score: ${score}</div>`;
+      html += `<div style="flex:1;"><div style="font-weight:700;">${index + 1}. ${persianName}</div><div style="color:#444;">${englishName}</div><div>Score: ${score}</div>`;
       if (link) {
         html += `<div><a href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer">link</a></div>`;
       }
