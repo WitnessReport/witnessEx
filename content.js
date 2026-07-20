@@ -99,7 +99,7 @@
 
 		const controls = document.createElement("div");
 		controls.style.position = "fixed";
-		controls.style.right = "16px";
+		controls.style.left = "16px";
 		controls.style.top = "16px";
 		controls.style.display = "flex";
 		controls.style.gap = "8px";
@@ -186,6 +186,24 @@
 
 			if (hasSelection) {
 				controls.style.display = "flex";
+
+				const margin = 8;
+				const desiredLeft = left;
+				const desiredTop = bottom + margin;
+				const controlsWidth = controls.offsetWidth || 180;
+				const controlsHeight = controls.offsetHeight || 40;
+
+				let finalLeft = clamp(desiredLeft, margin, Math.max(margin, window.innerWidth - controlsWidth - margin));
+				let finalTop = desiredTop;
+
+				if (finalTop + controlsHeight > window.innerHeight - margin) {
+					finalTop = top - controlsHeight - margin;
+				}
+
+				finalTop = clamp(finalTop, margin, Math.max(margin, window.innerHeight - controlsHeight - margin));
+
+				controls.style.left = `${finalLeft}px`;
+				controls.style.top = `${finalTop}px`;
 			} else {
 				controls.style.display = "none";
 			}
