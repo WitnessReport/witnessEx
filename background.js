@@ -1,20 +1,22 @@
 chrome.runtime.onInstalled.addListener(() => {
-  chrome.contextMenus.create({
-    id: "check-name",
-    title: "Find in Witness Report",
-    contexts: ["selection"],
-  });
+  chrome.contextMenus.removeAll(() => {
+    chrome.contextMenus.create({
+      id: "check-name",
+      title: "Find in Witness Report",
+      contexts: ["selection"],
+    });
 
-  chrome.contextMenus.create({
-    id: "check-photo",
-    title: "Photo Search in Witness Report",
-    contexts: ["image"],
-  });
+    chrome.contextMenus.create({
+      id: "check-photo",
+      title: "Photo Search in Witness Report",
+      contexts: ["image"],
+    });
 
-  chrome.contextMenus.create({
-    id: "check-photo-crop",
-    title: "Photo Search in Witness Report (Select Area)",
-    contexts: ["image"],
+    chrome.contextMenus.create({
+      id: "check-photo-crop",
+      title: "Photo Search in Witness Report (Select Area)",
+      contexts: ["image"],
+    });
   });
 });
 

@@ -1,4 +1,9 @@
 (() => {
+	if (globalThis.__witnessCropUiInitialized) {
+		return;
+	}
+	globalThis.__witnessCropUiInitialized = true;
+
 	let cleanupActiveOverlay = null;
 
 	function normalizeUrl(url) {
