@@ -88,14 +88,14 @@
 		const hint = document.createElement("div");
 		hint.textContent = "1) Drag on the image to select an area. 2) Click Search (or press Enter). (Esc cancels)";
 		hint.style.position = "fixed";
-		hint.style.left = "16px";
-		hint.style.top = "16px";
+		hint.style.left = "0";
+		hint.style.top = "0";
 		hint.style.padding = "8px 10px";
 		hint.style.background = "rgba(0, 0, 0, 0.82)";
 		hint.style.color = "#fff";
 		hint.style.borderRadius = "6px";
 		hint.style.font = "13px sans-serif";
-		hint.style.maxWidth = "min(90vw, 720px)";
+		hint.style.maxWidth = "420px";
 
 		const controls = document.createElement("div");
 		controls.style.position = "fixed";
@@ -131,13 +131,14 @@
 		const enterTip = document.createElement("div");
 		enterTip.textContent = "After selecting area: click Search or press Enter";
 		enterTip.style.position = "fixed";
-		enterTip.style.left = "16px";
-		enterTip.style.bottom = "16px";
+		enterTip.style.left = "0";
+		enterTip.style.top = "0";
 		enterTip.style.padding = "8px 10px";
 		enterTip.style.background = "rgba(46, 125, 50, 0.9)";
 		enterTip.style.color = "#fff";
 		enterTip.style.borderRadius = "6px";
 		enterTip.style.font = "13px sans-serif";
+		enterTip.style.maxWidth = "420px";
 
 		overlay.appendChild(targetOutline);
 		overlay.appendChild(selection);
@@ -150,6 +151,32 @@
 		let dragEnd = null;
 		let hasSelection = false;
 		let isDragging = false;
+
+		function placeGuideAndTip() {
+			const margin = 8;
+
+			const hintWidth = hint.offsetWidth || 320;
+			const hintHeight = hint.offsetHeight || 36;
+			const hintLeft = clamp(imageRect.left, margin, Math.max(margin, window.innerWidth - hintWidth - margin));
+			const hintTop = clamp(imageRect.top - hintHeight - margin, margin, Math.max(margin, window.innerHeight - hintHeight - margin));
+
+			hint.style.left = `${hintLeft}px`;
+			hint.style.top = `${hintTop}px`;
+
+			const tipWidth = enterTip.offsetWidth || 320;
+			const tipHeight = enterTip.offsetHeight || 36;
+			const tipLeft = clamp(imageRect.left, margin, Math.max(margin, window.innerWidth - tipWidth - margin));
+			const tipTop = clamp(imageRect.bottom + margin, margin, Math.max(margin, window.innerHeight - tipHeight - margin));
+
+			enterTip.style.left = `${tipLeft}px`;
+			enterTip.style.top = `${tipTop}px`;
+		}
+
+		function isUiTarget(node) {
+			return controls.contains(node) || hint.contains(node) || enterTip.contains(node);
+		}
+
+		placeGuideAndTip();
 
 		function pointInImage(clientX, clientY) {
 			return (
@@ -243,6 +270,10 @@
 		}
 
 		function onPointerDown(event) {
+			if (isUiTarget(event.target)) {
+				return;
+			}
+
 			event.preventDefault();
 			event.stopPropagation();
 			if (!pointInImage(event.clientX, event.clientY)) {
