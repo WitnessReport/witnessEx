@@ -349,7 +349,10 @@ function buildPhotoSearchPopupHtml(imageSrc, responseJson) {
       const score = escapeHtml(obj.similarityScore || obj.score || obj.vectorScore || obj.faceScore || obj.hashDistance || "-");
       const witnessPeopleLink = buildWitnessPeopleLink(obj);
       const link = String(witnessPeopleLink || obj.link || obj.url || "").trim();
-      const thumbnail = String(obj.thumbnail || obj.image || obj.photo || "").trim();
+      // API v2.2 returns `imageUrl` for match photos; keep older keys as fallback.
+      const thumbnail = String(
+        obj.imageUrl || obj.thumbnail || obj.image || obj.photo || obj.matchImageUrl || obj.avatar || ""
+      ).trim();
 
       html += `<div style="margin:10px 0; display:flex; gap:12px;">`;
       if (thumbnail) {
