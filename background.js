@@ -347,6 +347,9 @@ function buildPhotoSearchPopupHtml(imageSrc, responseJson) {
       const persianName = escapeHtml(persianNameRaw || "Unknown");
       const englishName = escapeHtml(englishNameRaw || "Unknown");
       const score = escapeHtml(obj.similarityScore || obj.score || obj.vectorScore || obj.faceScore || obj.hashDistance || "-");
+      const age = String(obj.age ?? "").trim();
+      const city = String(obj.city ?? "").trim();
+      const detentionStatus = String(obj.detentionStatus ?? "").trim();
       const witnessPeopleLink = buildWitnessPeopleLink(obj);
       const link = String(witnessPeopleLink || obj.link || obj.url || "").trim();
       // API v2.2 returns `imageUrl` for match photos; keep older keys as fallback.
@@ -360,6 +363,9 @@ function buildPhotoSearchPopupHtml(imageSrc, responseJson) {
       }
 
       html += `<div style="flex:1;"><div style="font-weight:700;">${index + 1}. ${persianName}</div><div style="color:#444;">${englishName}</div><div>Score: ${score}</div>`;
+      if (age && age !== "0") html += `<div>Age: ${escapeHtml(age)}</div>`;
+      if (city) html += `<div>City: ${escapeHtml(city)}</div>`;
+      if (detentionStatus) html += `<div>Detention status: ${escapeHtml(detentionStatus)}</div>`;
       if (link) {
         html += `<div><a href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer">link</a></div>`;
       }
